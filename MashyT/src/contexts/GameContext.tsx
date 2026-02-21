@@ -21,6 +21,7 @@ interface CommunityPost {
   id: string;
   userId: string;
   title: string;
+  description?: string;
   username: string;
   imageUrl: string;
   likes: number;
@@ -32,6 +33,7 @@ interface CommunityPost {
 interface UserUpload {
   id: string;
   title: string;
+  description?: string;
   imageUrl: string;
   likes: number;
   createdAt: string;
@@ -54,7 +56,7 @@ interface GameContextType {
   isLoadingPosts: boolean;
   loadCommunityPosts: () => Promise<void>;
   likeCommunityPost: (postId: string) => Promise<void>;
-  uploadArtwork: (file: File, title: string, spinData?: SpinResult) => Promise<boolean>;
+  uploadArtwork: (file: File, title: string, description?: string, spinData?: SpinResult) => Promise<boolean>;
 
   loadUserUploads: (userId: string) => Promise<UserUpload[]>;
   getUserStats: (userId: string) => Promise<UserStats>;
@@ -73,22 +75,8 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   // Sync selectedGenres with the current user
   useEffect(() => {
     if (user) {
-      // Normalize user.selectedGenres to an array in case it's stored as JSON/string
-      const raw = user.selectedGenres as any;
-      if (Array.isArray(raw)) {
-        // normalize all ids to strings
-        setSelectedGenres(raw.map((r: any) => String(r)));
-      } else if (typeof raw === 'string') {
-        try {
-          const parsed = JSON.parse(raw);
-          setSelectedGenres(Array.isArray(parsed) ? parsed.map((r: any) => String(r)) : []);
-        } catch {
-          setSelectedGenres([]);
-        }
-      } else {
-        setSelectedGenres([]);
-      }
-      // Optionally reset spinResult on user change to prevent cross-user state
+      // Start each session fresh even if genres were previously saved.
+      setSelectedGenres([]);
       setSpinResult(null);
     } else {
       // Reset on logout
@@ -126,6 +114,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         id: upload.id.toString(),
         userId: upload.userId?.toString?.() ?? '',
         title: upload.title,
+        description: upload.description || '',
         username: upload.username,
         imageUrl: upload.imageUrl,
         likes: upload.likes,
@@ -170,6 +159,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
   const uploadArtwork = async (
     file: File,
     title: string,
+    description?: string,
     spinData?: SpinResult
   ): Promise<boolean> => {
     try {
@@ -179,6 +169,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
       const formData = new FormData();
       formData.append('image', file);
       formData.append('title', title);
+      formData.append('description', description || '');
 
       if (spinData) {
         formData.append('character1', JSON.stringify(spinData.character1));

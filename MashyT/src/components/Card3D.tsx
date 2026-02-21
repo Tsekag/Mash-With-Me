@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 
 interface Card3DProps {
   character: {
@@ -108,6 +109,19 @@ export function Card3D({ character, index }: Card3DProps) {
         onMouseLeave={handleMouseLeave}
         onClick={handleClick}
       >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsFlipped((prev) => !prev);
+          }}
+          className="absolute top-3 right-3 z-20 inline-flex items-center gap-2 rounded-full bg-black/50 px-3 py-1.5 text-xs font-semibold text-white hover:bg-black/70 transition-colors"
+          title={isFlipped ? 'Hide description' : 'Show description'}
+        >
+          {isFlipped ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          {isFlipped ? 'Hide' : 'Show'}
+        </button>
+
         {/* Front of card */}
         <div className="absolute inset-0 w-full h-full backface-hidden">
           <div className="relative w-full h-full bg-gradient-to-br from-purple-600 to-blue-600 rounded-2xl overflow-hidden shadow-2xl border-2 border-white/20 card-glow sparkle">

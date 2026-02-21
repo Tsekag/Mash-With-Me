@@ -37,7 +37,7 @@ const upload = multer({
 // --------------------- Upload Artwork ---------------------
 router.post('/', authenticateToken, upload.single('image'), async (req, res) => {
   try {
-    const { title, character1, character2, genres } = req.body;
+    const { title, description, character1, character2, genres } = req.body;
     const userId = req.user.id;
 
     if (!req.file) return res.status(400).json({ error: 'No image uploaded' });
@@ -55,11 +55,12 @@ router.post('/', authenticateToken, upload.single('image'), async (req, res) => 
     const imageUrl = `/uploads/${req.file.filename}`;
 
     const [result] = await pool.execute(`
-      INSERT INTO uploads (user_id, title, image_url, character1_data, character2_data, genres, likes_count)
-      VALUES (?, ?, ?, ?, ?, ?, 0)
+      INSERT INTO uploads (user_id, title, description, image_url, character1_data, character2_data, genres, likes_count)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0)
     `, [
       userId,
       title,
+      description?.trim() || null,
       imageUrl,
       JSON.stringify(character1Data),
       JSON.stringify(character2Data),
@@ -71,6 +72,7 @@ router.post('/', authenticateToken, upload.single('image'), async (req, res) => 
       upload: {
         id: result.insertId,
         title,
+        description: description?.trim() || '',
         imageUrl,
         character1: character1Data,
         character2: character2Data,
@@ -93,6 +95,7 @@ router.get('/', authenticateToken, async (req, res) => {
     const userId = req.user.id;
     const [uploads] = await pool.execute(`
       SELECT u.id, u.user_id, u.title, u.image_url, u.likes_count, u.created_at,
+             u.description,
              u.character1_data, u.character2_data, u.genres,
              users.username
       FROM uploads u
@@ -106,6 +109,7 @@ router.get('/', authenticateToken, async (req, res) => {
         userId: u.user_id,
         username: u.username,
         title: u.title,
+        description: u.description || '',
         imageUrl: u.image_url,
         likes: u.likes_count,
         character1: u.character1_data,
@@ -128,6 +132,7 @@ router.get('/user/:userId', authenticateToken, async (req, res) => {
 
     const [uploads] = await pool.execute(`
       SELECT u.id, u.user_id, u.title, u.image_url, u.likes_count, u.created_at,
+             u.description,
              u.character1_data, u.character2_data, u.genres,
              users.username
       FROM uploads u
@@ -142,6 +147,7 @@ router.get('/user/:userId', authenticateToken, async (req, res) => {
         userId: u.user_id,
         username: u.username,
         title: u.title,
+        description: u.description || '',
         imageUrl: u.image_url,
         likes: u.likes_count,
         character1: u.character1_data,
@@ -154,6 +160,50 @@ router.get('/user/:userId', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('User uploads fetch error:', error);
     res.status(500).json({ error: 'Failed to fetch user uploads' });
+  }
+});
+
+// --------------------- Edit Upload ---------------------
+router.put('/:id', authenticateToken, async (req, res) => {
+  try {
+    const uploadId = req.params.id;
+    const userId = req.user.id;
+    const isAdmin = req.user.role === 'admin';
+    const { title, description } = req.body;
+
+    if (!title || !title.trim()) {
+      return res.status(400).json({ error: 'Title is required' });
+    }
+
+    const [rows] = await pool.execute(
+      'SELECT user_id FROM uploads WHERE id = ?',
+      [uploadId]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ error: 'Upload not found' });
+    }
+
+    if (rows[0].user_id !== userId && !isAdmin) {
+      return res.status(403).json({ error: 'Not authorized to edit this upload' });
+    }
+
+    await pool.execute(
+      'UPDATE uploads SET title = ?, description = ? WHERE id = ?',
+      [title.trim(), description?.trim() || null, uploadId]
+    );
+
+    return res.json({
+      message: 'Upload updated successfully',
+      upload: {
+        id: uploadId,
+        title: title.trim(),
+        description: description?.trim() || '',
+      },
+    });
+  } catch (error) {
+    console.error('Update upload error:', error);
+    return res.status(500).json({ error: 'Failed to update upload' });
   }
 });
 

@@ -23,9 +23,13 @@ Core flow:
 
 - JWT auth (signup, login, profile)
 - Role-based admin panel (manage genres and characters)
-- Genre selection with persisted user preferences
+- Refresh-safe sessions for user and admin (keeps logged-in state on reload)
+- Route-aware auth restore (admin and user tabs no longer hijack each other)
+- Genre selection starts fresh each session after refresh
 - Character lookup per genre
-- Mashup uploads with image files
+- Mashup uploads with image files, title, and description
+- Upload edit support (title + description) and delete support
+- Description visibility controls (eye button) on cards
 - Community gallery with likes and comments
 - User dashboard with personal upload stats
 
@@ -88,6 +92,7 @@ DB_NAME=mashup_game
 
 JWT_SECRET=replace_with_strong_secret
 JWT_EXPIRES_IN=1h
+VITE_USE_COOKIE_AUTH=true
 
 PORT=3001
 NODE_ENV=development
@@ -146,6 +151,7 @@ Database bootstrap:
 - `MashyT/server/config/database.js`
 - Auto-creates core tables if missing.
 - Includes a backfill check for `genres.emoji`.
+- Includes a backfill check for `uploads.description`.
 
 ## API Summary
 
@@ -178,9 +184,15 @@ Uploads and feedback:
 
 - `POST /api/uploads`
 - `GET /api/uploads`
+- `PUT /api/uploads/:id`
+- `DELETE /api/uploads/:id`
 - `POST /api/uploads/:uploadId/like`
 - `POST /api/feedback/comment`
 - `GET /api/feedback/comments/:uploadId`
+
+Security helpers:
+
+- `GET /api/auth/csrf-token`
 
 ## Database Notes
 
@@ -232,11 +244,19 @@ Key screens/components:
 
 - JWT middleware protects private routes.
 - Admin middleware restricts management routes.
+- Login/signup rate limit on auth endpoints.
+- CSRF protection for cookie-authenticated unsafe requests (`X-CSRF-Token` + `csrf_token` cookie).
+- Security headers: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`.
 - Genre names are sanitized and validated server-side.
 - Multer limits upload type and size.
 - DB relations use foreign keys and cascade deletes.
+- Server startup now requires `JWT_SECRET` (no insecure fallback secret).
 
 ## Troubleshooting
+
+After changing `.env` values:
+
+- Restart backend and frontend servers.
 
 `ERR_CONNECTION_REFUSED` on `:3001`:
 

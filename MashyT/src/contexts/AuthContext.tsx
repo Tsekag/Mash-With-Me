@@ -27,59 +27,104 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const cacheUser = (nextUser: User | null) => {
+    try {
+      if (nextUser) {
+        localStorage.setItem('auth_user', JSON.stringify(nextUser));
+      } else {
+        localStorage.removeItem('auth_user');
+      }
+    } catch {
+      // ignore localStorage errors
+    }
+  };
+
   // 🔹 On app mount, check if token exists and fetch profile
   useEffect(() => {
     const initializeAuth = async () => {
       try {
+        const isAdminArea = window.location.pathname.startsWith('/admin');
+        const cachedUser = (() => {
+          try {
+            const rawUser = localStorage.getItem('auth_user');
+            const rawAdmin = localStorage.getItem('adminUser');
+            if (isAdminArea) {
+              if (rawAdmin) return JSON.parse(rawAdmin) as User;
+              if (rawUser) return JSON.parse(rawUser) as User;
+              return null;
+            }
+            if (rawUser) return JSON.parse(rawUser) as User;
+            return null;
+          } catch {
+            return null;
+          }
+        })();
+
+        if (cachedUser) {
+          setUser(cachedUser);
+        }
+
         if (import.meta.env.PROD) {
-          // In production, auth is cookie-based: attempt to fetch profile (cookie sent automatically)
           const resp = await authAPI.getProfile();
           const profile = (resp && (resp as any).user) ? (resp as any).user : resp;
           setUser(profile);
+          cacheUser(profile);
         } else {
-          const token = localStorage.getItem('auth_token');
-          if (token) {
-            authAPI.setToken(token);
-            const profile = await authAPI.getProfile();
+          const userToken = localStorage.getItem('auth_token');
+          const adminToken = localStorage.getItem('adminToken');
+          const effectiveToken = isAdminArea ? (adminToken || userToken) : userToken;
+
+          if (!effectiveToken) {
+            setUser(null);
+            if (isAdminArea) {
+              localStorage.removeItem('adminUser');
+            } else {
+              localStorage.removeItem('auth_user');
+            }
+            setIsLoading(false);
+            return;
+          }
+
+          authAPI.setToken(effectiveToken, !isAdminArea);
+
+          try {
+            const resp = await authAPI.getProfile();
+            const profile = (resp && (resp as any).user) ? (resp as any).user : resp;
+            if (isAdminArea && (profile as any)?.role !== 'admin') {
+              if (!cachedUser) {
+                setUser(null);
+              }
+              setIsLoading(false);
+              return;
+            }
             if (profile && (profile as any).id && (profile as any).email) {
               setUser(profile);
-            } else {
-              // Invalid profile - clear token
+              if (isAdminArea) {
+                localStorage.setItem('adminUser', JSON.stringify(profile));
+              } else {
+                cacheUser(profile);
+              }
+            } else if (!cachedUser) {
               authAPI.setToken(null);
+              setUser(null);
             }
-          }
-          // Fallback: if an admin logged in via the admin panel, we may have an adminToken stored
-          // and a cached adminUser object in localStorage. Use that so admin routes remain accessible
-          // across page refreshes in dev mode.
-          else {
-            const adminToken = localStorage.getItem('adminToken');
-            // If an admin token exists, try to verify it by fetching profile
-            // instead of trusting a cached `adminUser` blob in localStorage.
-            if (adminToken) {
-              try {
-                // Set token for verification only, don't persist into auth_token
-                authAPI.setToken(adminToken, false);
-                const resp = await authAPI.getProfile();
-                const profile = (resp && (resp as any).user) ? (resp as any).user : resp;
-                if (profile && (profile as any).role === 'admin') {
-                  setUser(profile as any);
-                } else {
-                  // invalid for admin, clear stale adminToken
-                  localStorage.removeItem('adminToken');
-                  localStorage.removeItem('adminUser');
-                }
-              } catch (err) {
-                console.warn('Admin token invalid, clearing local admin credentials');
+          } catch (err) {
+            console.warn('Profile refresh failed during app init, keeping cached session if available');
+            if (!cachedUser) {
+              authAPI.setToken(null);
+              if (isAdminArea) {
                 localStorage.removeItem('adminToken');
                 localStorage.removeItem('adminUser');
-                authAPI.setToken(null, false);
+              } else {
+                localStorage.removeItem('auth_token');
+                localStorage.removeItem('auth_user');
               }
+              setUser(null);
             }
           }
         }
       } catch (error) {
-        console.warn('Token invalid or expired, logging out');
-        logout();
+        console.warn('Auth initialization failed');
       }
       setIsLoading(false);
     };
@@ -98,6 +143,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         authAPI.setToken(token);
       }
       setUser(user);
+      cacheUser(user);
 
       return true;
     } catch (error) {
@@ -117,6 +163,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         authAPI.setToken(token);
       }
       setUser(user);
+      cacheUser(user);
 
       return true;
     } catch (error) {
@@ -128,6 +175,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // 🔹 Logout
   const logout = () => {
     setUser(null);
+    cacheUser(null);
     // Clear client-side token in dev
     if (!import.meta.env.PROD) {
       localStorage.removeItem('auth_token');
@@ -148,6 +196,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const resp = await authAPI.getProfile();
       const profile = (resp && (resp as any).user) ? (resp as any).user : resp;
       setUser(profile);
+      cacheUser(profile);
     } catch (error) {
       console.error('Profile refresh failed, logging out');
       logout();

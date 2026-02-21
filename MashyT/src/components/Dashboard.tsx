@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { uploadAPI } from '../services/api';
-import { User, Calendar, Heart, Image, Trophy, Trash2 } from 'lucide-react';
+import { User, Calendar, Heart, Image, Trophy, Trash2, Pencil, Eye, EyeOff } from 'lucide-react';
 
 export function Dashboard() {
   const { user } = useAuth();
@@ -9,6 +9,9 @@ export function Dashboard() {
   const [userUploads, setUserUploads] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editingUpload, setEditingUpload] = useState<{ id: string; title: string; description: string } | null>(null);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [visibleDescriptions, setVisibleDescriptions] = useState<Record<string, boolean>>({});
   const [stats, setStats] = useState({
     totalUploads: 0,
     totalLikes: 0,
@@ -77,6 +80,37 @@ export function Dashboard() {
       alert('Failed to delete upload');
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleToggleDescription = (uploadId: string) => {
+    setVisibleDescriptions((prev) => ({ ...prev, [uploadId]: !prev[uploadId] }));
+  };
+
+  const handleStartEdit = (upload: any) => {
+    setEditingUpload({
+      id: String(upload.id),
+      title: upload.title || '',
+      description: upload.description || '',
+    });
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingUpload || !editingUpload.title.trim()) return;
+
+    try {
+      setIsSavingEdit(true);
+      await uploadAPI.updateUpload(editingUpload.id, {
+        title: editingUpload.title.trim(),
+        description: editingUpload.description.trim(),
+      });
+      setEditingUpload(null);
+      await fetchData();
+    } catch (error: any) {
+      console.error('Failed to update upload:', error.message || error);
+      alert('Failed to update upload');
+    } finally {
+      setIsSavingEdit(false);
     }
   };
 
@@ -164,6 +198,11 @@ export function Dashboard() {
                   
                   <div className="p-4">
                     <h3 className="text-lg font-bold text-white mb-2">{upload.title || 'Untitled'}</h3>
+                    {visibleDescriptions[String(upload.id)] && (
+                      <p className="text-sm text-gray-200 mb-3 bg-white/10 rounded-lg p-3 whitespace-pre-wrap">
+                        {upload.description || 'No description provided.'}
+                      </p>
+                    )}
                     <div className="flex items-center justify-between text-sm">
                       <div className="flex items-center gap-2 text-gray-300">
                         <Heart className="w-4 h-4" />
@@ -173,6 +212,22 @@ export function Dashboard() {
                         {upload.createdAt ? new Date(upload.createdAt).toLocaleDateString() : 'Unknown'}
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleDescription(String(upload.id))}
+                      className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 px-3 py-2 text-sm font-semibold transition-colors"
+                    >
+                      {visibleDescriptions[String(upload.id)] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {visibleDescriptions[String(upload.id)] ? 'Hide Description' : 'View Description'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleStartEdit(upload)}
+                      className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-yellow-500/20 text-yellow-200 hover:bg-yellow-500/30 px-3 py-2 text-sm font-semibold transition-colors"
+                    >
+                      <Pencil className="w-4 h-4" />
+                      Edit
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteUpload(String(upload.id))}
@@ -189,6 +244,50 @@ export function Dashboard() {
           )}
         </div>
       </div>
+
+      {editingUpload && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-6 z-50">
+          <div className="bg-[#1E1E2F] rounded-2xl p-8 max-w-md w-full">
+            <h3 className="text-2xl font-bold text-white mb-6">Edit Upload</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-gray-300 font-semibold mb-2">Title</label>
+                <input
+                  type="text"
+                  value={editingUpload.title}
+                  onChange={(e) => setEditingUpload((prev) => prev ? { ...prev, title: e.target.value } : prev)}
+                  className="w-full px-4 py-3 rounded-lg bg-[#2A2A3D] text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-300 font-semibold mb-2">Description</label>
+                <textarea
+                  rows={4}
+                  value={editingUpload.description}
+                  onChange={(e) => setEditingUpload((prev) => prev ? { ...prev, description: e.target.value } : prev)}
+                  className="w-full px-4 py-3 rounded-lg bg-[#2A2A3D] text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+            </div>
+            <div className="flex gap-4 mt-6">
+              <button
+                onClick={() => setEditingUpload(null)}
+                disabled={isSavingEdit}
+                className="flex-1 bg-gray-700 text-white py-3 rounded-lg font-semibold hover:bg-gray-600 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveEdit}
+                disabled={isSavingEdit || !editingUpload.title.trim()}
+                className="flex-1 bg-purple-600 text-white py-3 rounded-lg font-semibold hover:bg-purple-700 transition-colors disabled:opacity-50"
+              >
+                {isSavingEdit ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

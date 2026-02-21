@@ -11,6 +11,7 @@ export function Card3DDisplay() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadDescription, setUploadDescription] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
@@ -32,9 +33,10 @@ export function Card3DDisplay() {
     setIsUploading(true);
     setUploadError('');
     try {
-      const success = await uploadArtwork(selectedFile, uploadTitle, spinResult);
+      const success = await uploadArtwork(selectedFile, uploadTitle, uploadDescription, spinResult);
       if (success) {
         setUploadTitle('');
+        setUploadDescription('');
         setSelectedFile(null);
         setShowUploadModal(false);
         const event = new CustomEvent('navigate-to-gallery');
@@ -159,6 +161,8 @@ export function Card3DDisplay() {
                   Description
                 </label>
                 <textarea
+                  value={uploadDescription}
+                  onChange={(e) => setUploadDescription(e.target.value)}
                   placeholder="Describe your mashup, its genres, and your creative vision..."
                   className="w-full px-4 py-3 rounded-lg bg-[#2A2A3D] text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-purple-500"
                   rows={4}

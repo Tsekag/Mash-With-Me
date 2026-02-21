@@ -5,8 +5,45 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { pool } from '../config/database.js';
 import { authenticateToken } from '../middleware/auth.js';
+import { generateCsrfToken, csrfCookieOptions } from '../middleware/csrf.js';
 
 const router = express.Router();
+
+// Lightweight in-memory rate limit for auth endpoints.
+const AUTH_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const AUTH_MAX_ATTEMPTS = 10;
+const authAttempts = new Map();
+
+function getAuthRateKey(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  const firstForwarded = Array.isArray(forwarded) ? forwarded[0] : (typeof forwarded === 'string' ? forwarded.split(',')[0] : '');
+  const ip = (firstForwarded || req.ip || 'unknown').trim();
+  return `auth:${ip}`;
+}
+
+function authRateLimit(req, res, next) {
+  const key = getAuthRateKey(req);
+  const now = Date.now();
+  const current = authAttempts.get(key);
+
+  if (!current || now > current.resetAt) {
+    authAttempts.set(key, { count: 1, resetAt: now + AUTH_WINDOW_MS });
+    return next();
+  }
+
+  if (current.count >= AUTH_MAX_ATTEMPTS) {
+    const retryAfter = Math.ceil((current.resetAt - now) / 1000);
+    res.set('Retry-After', String(Math.max(retryAfter, 1)));
+    return res.status(429).json({
+      error: 'Too many attempts',
+      message: 'Too many authentication attempts. Please try again later.',
+    });
+  }
+
+  current.count += 1;
+  authAttempts.set(key, current);
+  next();
+}
 
 // Helper: generate JWT token
 function generateToken(payload) {
@@ -48,7 +85,7 @@ function validateUsername(username) {
 }
 
 // POST /api/auth/signup
-router.post('/signup', async (req, res) => {
+router.post('/signup', authRateLimit, async (req, res) => {
   try {
     const { username, email, password } = req.body;
     
@@ -91,6 +128,7 @@ router.post('/signup', async (req, res) => {
 
     // Set httpOnly cookie for authentication
     res.cookie('auth_token', token, cookieOptions());
+    res.cookie('csrf_token', generateCsrfToken(), csrfCookieOptions());
 
     res.status(201).json({
       message: 'User created successfully',
@@ -105,7 +143,7 @@ router.post('/signup', async (req, res) => {
 });
 
 // POST /api/auth/login
-router.post('/login', async (req, res) => {
+router.post('/login', authRateLimit, async (req, res) => {
   try {
     const { email, password } = req.body;
     
@@ -144,6 +182,7 @@ router.post('/login', async (req, res) => {
 
     // Set httpOnly cookie for authentication
     res.cookie('auth_token', token, cookieOptions());
+    res.cookie('csrf_token', generateCsrfToken(), csrfCookieOptions());
 
     // Parse stored selected_genres JSON into an array for consistent client usage
     let selectedGenres = [];
@@ -223,11 +262,19 @@ router.put('/genres', authenticateToken, async (req, res) => {
 router.post('/logout', (req, res) => {
   try {
     res.clearCookie('auth_token');
+    res.clearCookie('csrf_token');
     res.json({ message: 'Logged out' });
   } catch (error) {
     console.error('Logout error:', error);
     res.status(500).json({ error: 'Logout failed' });
   }
+});
+
+// GET /api/auth/csrf-token
+router.get('/csrf-token', (req, res) => {
+  const token = generateCsrfToken();
+  res.cookie('csrf_token', token, csrfCookieOptions());
+  res.json({ csrfToken: token });
 });
 
 export default router;

@@ -40,13 +40,6 @@ export function GenreSelection({ onNavigateToSpin }: GenreSelectionProps) {
     loadGenres();
   }, []);
 
-  // ✅ Load user’s saved genres if they exist
-  useEffect(() => {
-    if (user?.selectedGenres && user.selectedGenres.length > 0) {
-      setSelectedGenres(user.selectedGenres);
-    }
-  }, [user, setSelectedGenres]);
-
   // Visual feedback animation
   useEffect(() => {
     if (justSelected) {

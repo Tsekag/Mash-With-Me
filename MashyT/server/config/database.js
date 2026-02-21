@@ -98,6 +98,7 @@ export async function initializeDatabase() {
         id INT AUTO_INCREMENT PRIMARY KEY,
         user_id INT NOT NULL,
         title VARCHAR(255) NOT NULL,
+        description TEXT,
         image_url VARCHAR(500) NOT NULL,
         character1_data JSON,
         character2_data JSON,
@@ -107,6 +108,23 @@ export async function initializeDatabase() {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       )
     `);
+
+    // Backfill schema for existing databases created before upload description support.
+    const [uploadDescriptionColumn] = await pool.execute(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'uploads'
+         AND COLUMN_NAME = 'description'`
+    );
+    if (uploadDescriptionColumn.length === 0) {
+      await pool.execute(`
+        ALTER TABLE uploads
+        ADD COLUMN description TEXT
+        AFTER title
+      `);
+      console.log('✅ Added description column to uploads table');
+    }
 
     // Create likes table
     await pool.execute(`

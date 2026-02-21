@@ -26,14 +26,30 @@ interface UserProfile {
 class ApiClient {
   private baseURL: string;
   private token: string | null = null;
+  private useCookieAuth: boolean;
 
   constructor(baseURL: string) {
     this.baseURL = baseURL;
+    this.useCookieAuth = import.meta.env.PROD || String(import.meta.env.VITE_USE_COOKIE_AUTH || '').toLowerCase() === 'true';
     this.token = import.meta.env.PROD ? null : localStorage.getItem('auth_token');
+  }
+
+  private getCsrfToken(): string | null {
+    if (typeof document === 'undefined') return null;
+    const cookieParts = document.cookie.split(';').map((part) => part.trim());
+    const csrfPart = cookieParts.find((part) => part.startsWith('csrf_token='));
+    if (!csrfPart) return null;
+    return decodeURIComponent(csrfPart.split('=')[1] || '');
+  }
+
+  private isSafeMethod(method?: string): boolean {
+    const normalized = (method || 'GET').toUpperCase();
+    return normalized === 'GET' || normalized === 'HEAD' || normalized === 'OPTIONS';
   }
 
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const url = `${this.baseURL}${endpoint}`;
+    const method = (options.method || 'GET').toUpperCase();
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -41,8 +57,18 @@ class ApiClient {
     };
 
     if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+    if (this.useCookieAuth && !this.isSafeMethod(method)) {
+      const csrfToken = this.getCsrfToken();
+      if (csrfToken) {
+        headers['X-CSRF-Token'] = csrfToken;
+      }
+    }
 
-    const response = await fetch(url, { ...options, headers });
+    const response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: this.useCookieAuth ? 'include' : options.credentials,
+    });
     if (!response.ok) {
       const error = await response.json().catch(() => ({ message: 'Network error' }));
       throw new Error(error.message || `HTTP ${response.status}`);
@@ -112,11 +138,16 @@ class ApiClient {
   async uploadArtwork(formData: FormData) {
     const headers: Record<string, string> = {};
     if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+    if (this.useCookieAuth) {
+      const csrfToken = this.getCsrfToken();
+      if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+    }
 
     const response = await fetch(`${this.baseURL}/uploads`, {
       method: 'POST',
       headers,
       body: formData,
+      credentials: this.useCookieAuth ? 'include' : undefined,
     });
 
     if (!response.ok) {
@@ -143,6 +174,13 @@ async getUserStats(userId: string): Promise<{ totalUploads: number; totalLikes: 
 
   async deleteUpload(uploadId: string) {
     return this.request(`/uploads/${uploadId}`, { method: 'DELETE' });
+  }
+
+  async updateUpload(uploadId: string, payload: { title: string; description?: string }) {
+    return this.request(`/uploads/${uploadId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   }
 
   // ---------------- Feedback ----------------
@@ -195,11 +233,16 @@ async getUserStats(userId: string): Promise<{ totalUploads: number; totalLikes: 
   async createCharacter(characterData: FormData): Promise<any> {
     const headers: Record<string, string> = {};
     if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+    if (this.useCookieAuth) {
+      const csrfToken = this.getCsrfToken();
+      if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+    }
 
     const response = await fetch(`${this.baseURL}/admin/characters`, {
       method: 'POST',
       headers,
       body: characterData,
+      credentials: this.useCookieAuth ? 'include' : undefined,
     });
 
     if (!response.ok) {
@@ -213,11 +256,16 @@ async getUserStats(userId: string): Promise<{ totalUploads: number; totalLikes: 
   async updateCharacter(id: string, characterData: FormData): Promise<any> {
     const headers: Record<string, string> = {};
     if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+    if (this.useCookieAuth) {
+      const csrfToken = this.getCsrfToken();
+      if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+    }
 
     const response = await fetch(`${this.baseURL}/admin/characters/${id}`, {
       method: 'PUT',
       headers,
       body: characterData,
+      credentials: this.useCookieAuth ? 'include' : undefined,
     });
 
     if (!response.ok) {
@@ -266,6 +314,7 @@ export const uploadAPI = {
   getUserUploads: (userId: string) => api.getUserUploads(userId),
   getUserStats: (userId: string) => api.getUserStats(userId),
   deleteUpload: (uploadId: string) => api.deleteUpload(uploadId),
+  updateUpload: (uploadId: string, payload: { title: string; description?: string }) => api.updateUpload(uploadId, payload),
 };
 
 export const feedbackAPI = {

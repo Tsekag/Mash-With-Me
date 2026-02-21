@@ -13,6 +13,7 @@ import { AdminLayout } from './layouts/AdminLayout';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { GenresPage } from './pages/GenresPage';
 import { CharactersPage } from './pages/CharactersPage';
+import { LoginPage } from './pages/LoginPage';
 import { ProtectedRoute } from './components/ProtectedRoute';
 
 // ErrorBoundary to catch runtime errors
@@ -130,6 +131,7 @@ function App() {
           <GameProvider>
             <Routes>
               {/* Admin Routes */}
+              <Route path="/admin/login" element={<LoginPage />} />
               <Route
                 path="/admin/dashboard"
                 element={
